@@ -10,9 +10,6 @@ A simple Chromium extension for (hopefully) automatically blocking autoplaying v
   - As a last resort, anything that still manages to start playing is paused immediately.
 - Stops auto-advancing carousels by selecting the "pause" button if there is one, otherwise falls back to common carousel libraries' native "stop" function.
 - Lets you play what you actually choose. Playback is allowed only right after a real click or key press on that specific player (or its play button), so a page can't count a stray click or scroll elsewhere as permission. Once you start a video, it behaves normally, except that it can't roll into the next video on its own after it ends.
-- Pauses auto-advancing carousels (slideshows that rotate on a timer):
-  - If the carousel has its own pause button (labeled or not), the extension presses it once, just as you would. Press the carousel's play button to resume it.
-  - If it has no pause button (or its pause button doesn't respond) but is built on a common carousel library (Swiper, Slick or Flickity), the extension turns off its autoplay through the library's own controls. You can still change slides by hand.
   - Anything else is left untouched, so the extension never breaks a site's carousel.
 - Add specific sites as-needed to a permanent whitelist.
 - Disable autoplay temporarily on a given URL (until the browser is restarted).
