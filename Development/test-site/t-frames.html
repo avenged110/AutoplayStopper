@@ -1,4 +1,8 @@
-<!doctype html><script src=common.js></script><body><script>
+<!doctype html>
+<!-- t-frames.html
+     Copyright © 2026 avenged110.
+     SPDX-License-Identifier: GPL-3.0-only -->
+<script src=common.js></script><body><script>
 // Pristine play() reached through window.frames[] / window[n] instead of iframe.contentWindow.
 const f = document.createElement('iframe'); document.body.appendChild(f);
 const w = window[window.length - 1];

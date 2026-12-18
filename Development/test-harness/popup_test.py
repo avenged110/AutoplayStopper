@@ -1,3 +1,6 @@
+# popup_test.py
+# Copyright © 2026 avenged110.
+# SPDX-License-Identifier: GPL-3.0-only
 """Drive the popover UI (opened in a tab, with chrome.tabs.query pointed at a real site tab)."""
 import base64
 import json

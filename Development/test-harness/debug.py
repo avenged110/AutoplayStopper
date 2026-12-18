@@ -1,3 +1,6 @@
+# debug.py
+# Copyright © 2026 avenged110.
+# SPDX-License-Identifier: GPL-3.0-only
 """Open one page with the extension and evaluate expressions in main + isolated worlds."""
 import json
 import os

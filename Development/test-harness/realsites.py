@@ -1,3 +1,6 @@
+# realsites.py
+# Copyright © 2026 avenged110.
+# SPDX-License-Identifier: GPL-3.0-only
 """Visit real sites with/without the extension and report media playback state in every frame."""
 import json
 import os

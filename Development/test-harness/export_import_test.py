@@ -1,3 +1,6 @@
+# export_import_test.py
+# Copyright © 2026 avenged110.
+# SPDX-License-Identifier: GPL-3.0-only
 """Export / Import end-to-end tests. Usage: export_import_test.py <ext> <test-site>  (SHOTS=<dir> for screenshots)"""
 import base64
 import glob

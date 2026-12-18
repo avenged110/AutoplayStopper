@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- t-carousel2.html
+     Copyright © 2026 avenged110.
+     SPDX-License-Identifier: GPL-3.0-only -->
+<body style="margin:0">
+<!-- Unlabeled toggle that names itself in its class (like cadillac.com) -->
+<div class="masthead-carousel-control-bar" style="height:40px"><button class="indicator"></button><button id=tog class="play-pause-toggle" style="width:24px;height:24px"></button></div>
+<!-- Unlabeled toggle on a carousel that is NOT rotating: a press would start it, so it must be undone -->
+<div class="still-carousel-controls" style="height:40px"><button id=tog2 class="carousel-pause" style="width:24px;height:24px"></button></div>
+<!-- Library carousel whose pause button sits far outside it: only the button may act -->
+<div class="far-carousel"><div><div><div><div><div id=lib4 class="swiper swiper-initialized" style="height:30px"></div></div></div></div></div><button id=p4 aria-label="Pause">||</button></div>
+<!-- Pause button that only starts working a while after load (a site still hydrating) -->
+<div class="late-carousel" style="height:40px"><button id=late aria-label="Pause">||</button></div>
+<!-- Library carousel whose pause button never works: library fallback after the presses give up -->
+<div class="dead-carousel"><div id=lib5 class="swiper swiper-initialized" style="height:30px"></div><button id=dead aria-label="Pause">||</button></div>
+<!-- Library carousel with no pause control (like lexus.com's Swiper) -->
+<div id=lib class="swiper swiper-initialized" style="height:60px"><div class=swiper-wrapper><div class=swiper-slide>a</div></div></div>
+<!-- Library carousel that has its own pause button: only the button may be pressed -->
+<div id=lib2 class="swiper swiper-initialized" style="height:60px"><button id=p2 aria-label="Pause slideshow">||</button></div>
+<!-- Library carousel that isn't autoplaying: left alone -->
+<div id=lib3 class="swiper swiper-initialized" style="height:60px"></div>
+<script>
+let togPlaying = true;
+tog.addEventListener('click', () => { togPlaying = !togPlaying; tog.classList.toggle('paused', !togPlaying); });
+const fake = () => { const s = { calls: 0, autoplay: { running: true, stop() { s.calls++; this.running = false; }, start() { this.running = true; } } }; return s; };
+let tog2Playing = false, tog2Clicks = 0; tog2.addEventListener('click', () => { tog2Clicks++; tog2Playing = !tog2Playing; tog2.classList.toggle('is-playing', tog2Playing); });
+let p4Clicks = 0; p4.addEventListener('click', () => p4Clicks++);
+lib4.swiper = fake();
+let latePlaying = true;
+setTimeout(() => late.addEventListener('click', () => { latePlaying = !latePlaying; late.setAttribute('aria-label', latePlaying ? 'Pause' : 'Play'); }), 1200);
+let deadClicks = 0; dead.addEventListener('click', () => deadClicks++);
+lib5.swiper = fake();
+lib.swiper = fake(); lib2.swiper = fake(); lib3.swiper = fake(); lib3.swiper.autoplay.running = false;
+let p2Clicks = 0; p2.addEventListener('click', () => { p2Clicks++; p2.setAttribute('aria-label', 'Play slideshow'); });
+window.check = () => ({ togPlaying, libRunning: lib.swiper.autoplay.running, lib2Calls: lib2.swiper.calls, p2Clicks, lib3Calls: lib3.swiper.calls,
+  tog2Playing, tog2Clicks, p4Clicks, lib4Calls: lib4.swiper.calls,
+  latePlaying,
+  deadClicks, lib5Running: lib5.swiper.autoplay.running,
+  marks: document.querySelectorAll('[data-aps-carousel]').length });
+</script></body>

@@ -1,3 +1,6 @@
+// popup.js
+// Copyright © 2026 avenged110.
+// SPDX-License-Identifier: GPL-3.0-only
 /* Autoplay Stopper — popover. */
 "use strict";
 
@@ -203,7 +206,7 @@
     countPort = port;
     port.onMessage.addListener((m) => {
       if (port !== countPort || !m || typeof m.id !== "string") return;
-      frameCounts.set(m.id, Math.max(0, m.count | 0));
+      frameCounts.set(m.id, { media: Math.max(0, m.count | 0), carousels: Math.max(0, m.carousels | 0) });
       countsArrived();
     });
     // Every frame went away (the page reloaded or navigated), or none answered at all (e.g. the page was
@@ -226,7 +229,7 @@
   function renderBlockedCount() {
     const pageState = el.siteCard.dataset.state;
     if (!pageUrl || pageState !== "active") {
-      if (pageState === "whitelisted") el.blockedLine.textContent = "Video and audio here can start on their own.";
+      if (pageState === "whitelisted") el.blockedLine.textContent = "Video, audio and carousels here can start on their own.";
       else if (pageState === "paused") el.blockedLine.textContent = "Blocking resumes here when you restart the browser.";
       return;
     }
@@ -235,13 +238,17 @@
       return;
     }
     let total = 0;
-    for (const n of frameCounts.values()) total += n;
-    el.blockedLine.textContent =
-      total === 0
-        ? "Nothing has tried to autoplay on this page yet."
-        : total === 1
-          ? "Stopped 1 video or audio element on this page."
-          : `Stopped ${total} video or audio elements on this page.`;
+    let carousels = 0;
+    for (const n of frameCounts.values()) {
+      total += n.media;
+      carousels += n.carousels;
+    }
+    const parts = [];
+    if (total) parts.push(total === 1 ? "1 video or audio element" : `${total} video or audio elements`);
+    if (carousels) parts.push(carousels === 1 ? "1 carousel" : `${carousels} carousels`);
+    el.blockedLine.textContent = parts.length
+      ? `Stopped ${parts.join(" and ")} on this page.`
+      : "Nothing has tried to autoplay on this page yet.";
   }
 
   // ---------------------------------------------------------------------------------------------

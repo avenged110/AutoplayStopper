@@ -1,3 +1,6 @@
+# audit_tests.py
+# Copyright © 2026 avenged110.
+# SPDX-License-Identifier: GPL-3.0-only
 """Adversarial / edge-case tests found during the code audit. Usage: audit_tests.py <ext> <test-site> [--no-ext] [filter...]"""
 import json
 import os

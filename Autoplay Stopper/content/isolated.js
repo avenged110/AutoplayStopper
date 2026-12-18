@@ -1,3 +1,6 @@
+// isolated.js
+// Copyright © 2026 avenged110.
+// SPDX-License-Identifier: GPL-3.0-only
 /*
  * Autoplay Stopper — isolated-world content script.
  *
@@ -7,6 +10,7 @@
  *   loads or reveals an embedded player), with coordinates translated into the child's viewport.
  * - Counts how many media elements were blocked, and reports it only when the popover asks (no
  *   messages, and no service-worker wake-ups, while pages load).
+ * - Pauses auto-advancing carousels, preferring the carousel's own pause button.
  * - Powers the "Play Media" / "Pause Media" context-menu item, which finds media under the cursor even
  *   through overlays and closed shadow roots.
  */
@@ -74,6 +78,8 @@
         for (const m of queued.splice(0)) sendMain(m);
       } else if (msg.type === "blocked") {
         addBlocked(+msg.count || 1);
+      } else if (msg.type === "carouselStopped") {
+        onCarouselStopped(msg);
       }
     },
     false
@@ -118,7 +124,10 @@
     if (mode === lastMode) return;
     lastMode = mode;
     sendMainWhenReady({ type: "config", mode });
-    if (mode === "block") scheduleClosedScan(document);
+    if (mode === "block") {
+      scheduleClosedScan(document);
+      scheduleCarouselScan();
+    }
   }
 
   let relayKey = "";
@@ -163,26 +172,34 @@
   // Blocked count (pulled by the popover over a port; nothing is sent unless it's open)
   // -------------------------------------------------------------------------------------------
   let blockedCount = 0;
+  let carouselCount = 0;
   let countTimer = 0;
   const countPorts = new Set();
 
-  function postCount(count) {
+  function postCount(count, carousels) {
     for (const p of countPorts) {
       try {
-        p.postMessage({ id: token, count });
+        p.postMessage({ id: token, count, carousels });
       } catch (e) {
         countPorts.delete(p);
       }
     }
   }
-  function addBlocked(n) {
-    blockedCount += n;
+  function countChanged() {
     if (countPorts.size && !countTimer) {
       countTimer = setTimeout(() => {
         countTimer = 0;
-        postCount(blockedCount);
+        postCount(blockedCount, carouselCount);
       }, 100);
     }
+  }
+  function addBlocked(n) {
+    blockedCount += n;
+    countChanged();
+  }
+  function addCarousel() {
+    carouselCount++;
+    countChanged();
   }
   try {
     chrome.runtime.onConnect.addListener((p) => {
@@ -190,7 +207,7 @@
       countPorts.add(p);
       p.onDisconnect.addListener(() => countPorts.delete(p));
       try {
-        p.postMessage({ id: token, count: blockedCount });
+        p.postMessage({ id: token, count: blockedCount, carousels: carouselCount });
       } catch (e) {
         countPorts.delete(p);
       }
@@ -198,7 +215,7 @@
   } catch (e) {}
   // This document is going away (or into the back/forward cache): take its count off an open popover.
   window.addEventListener("pagehide", () => {
-    if (countPorts.size) postCount(0);
+    if (countPorts.size) postCount(0, 0);
   });
   window.addEventListener("pageshow", (e) => {
     if (e.persisted) loadState(); // settings may have changed while the page sat in the back/forward cache
@@ -433,6 +450,375 @@
       if (document.readyState === "loading") return void scheduleClosedScan(document);
       for (const r of records) for (const a of r.addedNodes) if (a.nodeType === 1) scheduleClosedScan(a);
     }).observe(document, { childList: true, subtree: true });
+  } catch (e) {}
+
+  // -------------------------------------------------------------------------------------------
+  // Auto-advancing carousels
+  // -------------------------------------------------------------------------------------------
+  // 1. The carousel's own pause button (accessibility guidelines require one, and most carousels have
+  //    one, sometimes unlabeled). Rather than touching the page's timers or code, this presses it once,
+  //    the same as a visitor would, so the carousel stays in a state the site itself supports and the
+  //    visitor can resume it with the site's own play button.
+  // 2. Only when a carousel has no pause or play control at all: if it's built on a carousel library
+  //    with a public "stop autoplay" call (Swiper, Slick, Flickity), the page-world engine makes that
+  //    call. The visitor can still change slides by hand.
+  // Anything that doesn't clearly look like a carousel is left alone: when in doubt, this does nothing.
+  // Scripted timers, CSS animations and unknown libraries are never touched, so a site can't break.
+  const CAROUSEL_SCAN_MIN_MS = 1000; // between scans while the page is new...
+  const CAROUSEL_SCAN_SLOW_MS = 3000; // ...and once it has been open a while
+  const CAROUSEL_SLOW_AFTER_MS = 20000;
+  const VERIFY_PRESS_MS = 600;
+  // A press before the site's scripts are ready does nothing: try again later. Odd, so that a toggle that
+  // pauses without changing its look at all (and so seems to do nothing) still ends up paused.
+  const PRESS_MAX_TRIES = 3;
+  // A pause/play label: the word alone ("Pause"), or followed only by what it pauses ("Pause carousel",
+  // "Stop slide rotation"); never longer phrases that merely start with it ("Stop by our store").
+  const PAUSE_WORD = /^(pause|stop)\b/i;
+  const PLAY_WORD = /^(play|resume|start)\b/i;
+  const LABEL_TAIL = /^((the|all|automatic|auto|auto-?play(ing)?|carousel|slides?|slideshow|slider|banners?|rotation|rotating|animations?|promotions?|offers?|hero|gallery|deals?|scrolling|cycling|marquee)\s*)*$/i;
+  const MEDIA_WORDS = /\b(video|audio|music|sound|song|track|media|podcast|radio|stream|live|movie|clip|trailer|gif)s?\b/i;
+  const CAROUSEL_WORDS = /carousel|slide|swiper|splide|slick|glide|flickity|rotat|banner|marquee|cycle/i;
+  // An unlabeled toggle that names itself in its class or id ("play-pause-toggle", "carousel__pause").
+  const PAUSE_CLASS = /(^|[\s_-])(play-?pause|pause-?play|pause)([\s_-]|$)/i;
+  // ...and state classes that say it's already paused.
+  const PAUSED_CLASS = /(^|[\s_-])(is-?)?(paused|toggled|stopped)([\s_-]|$)/i;
+  const CANDIDATES = 'button, [role="button"], input[type="button"]';
+  // Carousel libraries whose initialized root the page-world engine knows how to stop.
+  const LIBRARY_ROOTS = ".swiper-initialized, .swiper-container-initialized, .slick-initialized, .flickity-enabled";
+  const LIBRARY_MAX_TRIES = 4; // autoplay may start a little after the library initializes
+  const handledButtons = new WeakSet();
+  const handledCarousels = new WeakSet();
+  const handledKeys = new Set(); // by description too, so a carousel the site re-renders isn't toggled twice
+  const actedOn = []; // carousels paused or stopped, so the two routes never act on the same one
+  const gaveUp = []; // carousels whose pause button never took effect: the library route may stop them
+  const releasedCarousels = new WeakSet(); // the visitor pressed play/pause there themselves
+  const releasedKeys = new Set(); // ...also by description, in case the site re-renders the carousel
+  const pendingLibrary = new Map(); // request id -> carousel root, awaiting the engine's answer
+  const libraryTries = new WeakMap();
+  const pressTries = new Map(); // carousel description -> presses so far
+  let libraryReqs = 0;
+  const startedAt = Date.now();
+
+  function labelOf(el) {
+    let s = el.getAttribute("aria-label") || el.getAttribute("title") || "";
+    if (!s && el.localName === "input") s = el.value || "";
+    if (!s) {
+      const t = el.textContent || "";
+      if (t.length <= 60) s = t;
+    }
+    if (!s) {
+      const ref = el.getAttribute("aria-labelledby");
+      const lab = ref && document.getElementById(ref.split(/\s+/)[0]);
+      if (lab) s = lab.textContent || "";
+    }
+    return s.replace(/\s+/g, " ").trim();
+  }
+
+  /** "pause": a control that pauses (now), "play": one that plays/resumes, or "" for neither. */
+  function controlKind(el) {
+    const label = labelOf(el);
+    if (label) {
+      if (label.length > 60 || MEDIA_WORDS.test(label)) return "";
+      const m = PAUSE_WORD.exec(label) || PLAY_WORD.exec(label);
+      if (!m || !LABEL_TAIL.test(label.slice(m[0].length).trim())) return "";
+      return PAUSE_WORD.test(label) ? "pause" : "play";
+    }
+    const ci = String(el.getAttribute("class") || "") + " " + (el.id || "");
+    if (!PAUSE_CLASS.test(ci) || MEDIA_WORDS.test(ci)) return "";
+    return PAUSED_CLASS.test(ci) ? "play" : "pause";
+  }
+
+  function describe(el) {
+    let s = "";
+    for (const a of ["aria-roledescription", "aria-label", "id", "class", "data-testid"]) {
+      const v = el.getAttribute(a);
+      if (v) s += " " + v;
+    }
+    return s;
+  }
+
+  /** The carousel a pause/play button belongs to, or null if it can't be told apart from other controls. */
+  function carouselOf(btn) {
+    let n = btn.parentElement;
+    let found = null;
+    for (let i = 0; n && i < 10 && n !== document.body; i++, n = n.parentElement) {
+      if (CAROUSEL_WORDS.test(describe(n))) {
+        found = n;
+        // Prefer the region that holds the slides, not just the control strip: keep climbing to it.
+        if (n.getAttribute("role") === "region" || /carousel/i.test(n.getAttribute("aria-roledescription") || "")) break;
+      }
+    }
+    if (!found && CAROUSEL_WORDS.test(labelOf(btn))) {
+      // The button names itself ("Pause carousel"): take a close ancestor that holds more than controls.
+      n = btn.parentElement;
+      for (let i = 0; n && i < 6 && n !== document.body; i++, n = n.parentElement) found = n;
+    }
+    return found;
+  }
+
+  function carouselKey(c) {
+    return location.pathname + "|" + (c.getAttribute("aria-label") || "") + "|" + (c.id || "") + "|" + (c.getAttribute("data-testid") || "") + "|" + String(c.getAttribute("class") || "").split(/\s+/)[0];
+  }
+
+  function isReleased(c) {
+    return releasedCarousels.has(c) || releasedKeys.has(carouselKey(c));
+  }
+
+  /** Already paused or stopped by us: this element, one inside it, or one around it. */
+  function actedNear(c) {
+    if (handledCarousels.has(c)) return true;
+    for (let i = actedOn.length - 1; i >= 0; i--) {
+      const a = actedOn[i];
+      if (!a.isConnected) {
+        actedOn.splice(i, 1);
+        continue;
+      }
+      if (a.contains(c) || c.contains(a)) return true;
+    }
+    return false;
+  }
+
+  function hasMedia(c) {
+    try {
+      return !!c.querySelector("video, audio, iframe");
+    } catch (e) {
+      return true;
+    }
+  }
+
+  function rendered(el) {
+    return el.getClientRects().length > 0;
+  }
+
+  /** Pressing it does nothing but run the page's click handlers (no form submit, no navigation). */
+  function safeToPress(b) {
+    if (b.disabled || b.getAttribute("aria-disabled") === "true" || !rendered(b)) return false;
+    if (b.localName === "button" && b.form && (b.getAttribute("type") || "submit").toLowerCase() === "submit") return false;
+    if (b.localName === "input" && b.form) return false;
+    const link = b.closest("a[href]");
+    if (link && !/^\s*(#|javascript:)/i.test(link.getAttribute("href"))) return false;
+    return true;
+  }
+
+  function markActed(c) {
+    handledCarousels.add(c);
+    handledKeys.add(carouselKey(c));
+    actedOn.push(c);
+  }
+
+  function pressPauseButtons() {
+    let buttons;
+    try {
+      buttons = document.querySelectorAll(CANDIDATES);
+    } catch (e) {
+      return;
+    }
+    for (let i = 0; i < buttons.length && i < 5000; i++) {
+      const b = buttons[i];
+      if (handledButtons.has(b) || controlKind(b) !== "pause") continue;
+      // aria-pressed="true" on a "Pause" toggle means it's already paused.
+      if (b.getAttribute("aria-pressed") === "true" || !safeToPress(b)) continue;
+      const c = carouselOf(b);
+      if (!c || actedNear(c) || handledKeys.has(carouselKey(c)) || isReleased(c) || hasMedia(c)) continue;
+      // Only a single visible pause control in the carousel: several mean they belong to something else.
+      let pauses = 0;
+      for (const o of c.querySelectorAll(CANDIDATES)) if (controlKind(o) === "pause" && rendered(o) && ++pauses > 1) break;
+      if (pauses !== 1) continue;
+      handledButtons.add(b);
+      markActed(c);
+      press(b, c);
+    }
+  }
+
+  /** Press the pause button, then check the press took effect: a site that's still starting up may not
+   *  be listening yet, and a press then does nothing (the button doesn't change at all). */
+  function press(b, c) {
+    const unlabeled = !labelOf(b);
+    let changed = false;
+    let mo = null;
+    try {
+      mo = new MutationObserver(() => (changed = true));
+      mo.observe(b, { attributes: true, childList: true, subtree: true, characterData: true });
+    } catch (e) {}
+    try {
+      b.click();
+    } catch (e) {}
+    setTimeout(() => {
+      try {
+        if (mo) mo.disconnect();
+        const kind = b.isConnected ? controlKind(b) : "";
+        if (unlabeled && b.isConnected && kind !== "play" && b.getAttribute("aria-pressed") !== "true") {
+          // An unlabeled toggle doesn't say which state it's in. It doesn't show "paused" now, so the
+          // carousel wasn't rotating (or the guess was wrong): press it again to put it back as it was,
+          // and leave this carousel alone from now on.
+          if (changed && safeToPress(b)) b.click();
+          else if (!changed) retryLater(b, c);
+          return;
+        }
+        if (b.isConnected) {
+          if (changed || kind === "play") addCarousel();
+          else retryLater(b, c);
+          return;
+        }
+        // The site replaced the button (it re-rendered as its scripts started): ask the carousel's current
+        // controls whether it's paused now.
+        if (c.isConnected) {
+          for (const o of c.querySelectorAll(CANDIDATES)) {
+            const k = controlKind(o);
+            if (k === "play") return void addCarousel();
+            if (k === "pause") break;
+          }
+        }
+        retryLater(b, c);
+      } catch (e) {}
+    }, VERIFY_PRESS_MS);
+  }
+
+  function retryLater(b, c) {
+    const key = carouselKey(c);
+    const tries = (pressTries.get(key) || 0) + 1;
+    pressTries.set(key, tries);
+    if (tries >= PRESS_MAX_TRIES) {
+      // The button route is done with this carousel. Fall back to its library's stop call, if it has one.
+      const i = actedOn.indexOf(c);
+      if (i >= 0) actedOn.splice(i, 1);
+      gaveUp.push(c);
+      setTimeout(scheduleCarouselScan, 200);
+      return;
+    }
+    handledButtons.delete(b);
+    handledCarousels.delete(c);
+    handledKeys.delete(carouselKey(c));
+    const i = actedOn.indexOf(c);
+    if (i >= 0) actedOn.splice(i, 1);
+    setTimeout(scheduleCarouselScan, 1500);
+  }
+
+  /** Whether a pause/play control sits in or near this carousel root (then the button route owns it). */
+  function hasOwnControl(root) {
+    let n = root;
+    for (let i = 0; n && i < 4 && n !== document.body; i++, n = n.parentElement) {
+      if (isReleased(n)) return true;
+      for (const b of n.querySelectorAll(CANDIDATES)) if (controlKind(b)) return true;
+    }
+    return false;
+  }
+
+  function stopLibraryCarousels() {
+    // The page-world engine isn't there in frames governed by a same-origin parent: don't ask.
+    if (!mainReady) return;
+    let roots;
+    try {
+      roots = document.querySelectorAll(LIBRARY_ROOTS);
+    } catch (e) {
+      return;
+    }
+    for (let i = 0; i < roots.length && i < 200; i++) {
+      const r = roots[i];
+      if (pendingLibrary.size > 50) break;
+      if ((libraryTries.get(r) || 0) >= LIBRARY_MAX_TRIES || !rendered(r)) continue;
+      // Normally only carousels without a pause/play control of their own; also one whose button never worked.
+      if (!afterGivingUp(r) && (actedNear(r) || hasOwnControl(r))) continue;
+      libraryTries.set(r, (libraryTries.get(r) || 0) + 1);
+      // Elements are shared between worlds, but properties set by page scripts (where the library keeps
+      // its instance) aren't: the engine finds the element by a one-off attribute and removes it at once.
+      const id = token.slice(0, 8) + "-" + ++libraryReqs;
+      try {
+        r.setAttribute("data-aps-carousel", id);
+      } catch (e) {
+        continue;
+      }
+      pendingLibrary.set(id, r);
+      sendMain({ type: "carousel", id });
+      // The engine answers synchronously; clean up in case it didn't.
+      if (pendingLibrary.has(id)) onCarouselStopped({ id, stopped: false });
+    }
+  }
+
+  function afterGivingUp(r) {
+    for (let i = gaveUp.length - 1; i >= 0; i--) {
+      const g = gaveUp[i];
+      if (!g.isConnected) {
+        gaveUp.splice(i, 1);
+        continue;
+      }
+      if (g.contains(r) || r.contains(g)) return true;
+    }
+    return false;
+  }
+
+  function onCarouselStopped(msg) {
+    const r = pendingLibrary.get(msg.id);
+    if (!r) return;
+    pendingLibrary.delete(msg.id);
+    if (r.getAttribute("data-aps-carousel") === msg.id) r.removeAttribute("data-aps-carousel");
+    if (msg.stopped === true) {
+      markActed(r);
+      addCarousel();
+    } else if ((libraryTries.get(r) || 0) < LIBRARY_MAX_TRIES) {
+      setTimeout(scheduleCarouselScan, 2000); // not autoplaying yet: look again a little later
+    }
+  }
+
+  function pauseCarousels() {
+    if (lastMode !== "block") return;
+    pressPauseButtons();
+    stopLibraryCarousels();
+  }
+
+  let carouselTimer = 0;
+  let lastCarouselScan = 0;
+  function scheduleCarouselScan() {
+    if (carouselTimer || lastMode !== "block") return;
+    const gap = Date.now() - startedAt > CAROUSEL_SLOW_AFTER_MS ? CAROUSEL_SCAN_SLOW_MS : CAROUSEL_SCAN_MIN_MS;
+    const wait = Math.max(200, lastCarouselScan + gap - Date.now());
+    carouselTimer = setTimeout(() => {
+      carouselTimer = 0;
+      lastCarouselScan = Date.now();
+      try {
+        pauseCarousels();
+      } catch (e) {}
+    }, wait);
+  }
+
+  // The visitor pressing a carousel's play or pause button themselves hands that carousel back to them.
+  window.addEventListener(
+    "click",
+    (e) => {
+      if (!e.isTrusted) return;
+      const path = e.composedPath ? e.composedPath() : [];
+      for (const n of path) {
+        if (!(n instanceof Element) || !n.matches(CANDIDATES)) continue;
+        if (!controlKind(n)) break;
+        const c = carouselOf(n);
+        if (c) {
+          releasedCarousels.add(c);
+          releasedKeys.add(carouselKey(c));
+        }
+        break;
+      }
+    },
+    true
+  );
+
+  document.addEventListener("DOMContentLoaded", scheduleCarouselScan, { once: true });
+  // Libraries often initialize (or start autoplay) a little after load: look again a few times.
+  window.addEventListener(
+    "load",
+    () => {
+      scheduleCarouselScan();
+      setTimeout(scheduleCarouselScan, 2500);
+      setTimeout(scheduleCarouselScan, 6000);
+    },
+    { once: true }
+  );
+  try {
+    new MutationObserver(scheduleCarouselScan).observe(document, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["aria-label", "hidden"],
+    });
   } catch (e) {}
 
   // -------------------------------------------------------------------------------------------

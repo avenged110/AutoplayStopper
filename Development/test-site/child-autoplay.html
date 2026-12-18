@@ -1,2 +1,6 @@
-<!doctype html><body style="margin:0"><video id=v src=tone.wav autoplay muted style="width:100vw;height:100vh"></video>
+<!doctype html>
+<!-- child-autoplay.html
+     Copyright © 2026 avenged110.
+     SPDX-License-Identifier: GPL-3.0-only -->
+<body style="margin:0"><video id=v src=tone.wav autoplay muted style="width:100vw;height:100vh"></video>
 <script>window.addEventListener('message', e=>{ if(e.data==='state') e.source.postMessage({childState:{paused:v.paused,t:v.currentTime}}, '*'); });</script></body>

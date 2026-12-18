@@ -1,2 +1,6 @@
-<!doctype html><body style="margin:0"><video id=v src=tone.wav muted style="width:100vw;height:100vh"></video>
+<!doctype html>
+<!-- child-msg.html
+     Copyright © 2026 avenged110.
+     SPDX-License-Identifier: GPL-3.0-only -->
+<body style="margin:0"><video id=v src=tone.wav muted style="width:100vw;height:100vh"></video>
 <script>let res='none'; window.addEventListener('message', e=>{ if(e.data==='play'){ setTimeout(()=>v.play().then(()=>res='resolved', er=>res=er.name), 50) } if(e.data==='state') e.source.postMessage({childState:{paused:v.paused,t:v.currentTime,res}}, '*'); });</script></body>

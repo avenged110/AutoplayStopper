@@ -1,4 +1,8 @@
-<!doctype html><script src=common.js></script><body><script>
+<!doctype html>
+<!-- t-detached.html
+     Copyright © 2026 avenged110.
+     SPDX-License-Identifier: GPL-3.0-only -->
+<script src=common.js></script><body><script>
 // Media created by the parser outside any document tree: never inserted, so no MutationObserver sees them.
 const d = document.createElement('div'); d.innerHTML = '<audio src=tone.wav autoplay loop></audio>';
 const fr = document.createRange().createContextualFragment('<audio src=tone.wav autoplay loop></audio>');

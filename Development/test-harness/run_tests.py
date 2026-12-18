@@ -1,3 +1,6 @@
+# run_tests.py
+# Copyright © 2026 avenged110.
+# SPDX-License-Identifier: GPL-3.0-only
 """Launch Chromium with/without the extension, run the local test pages, report results."""
 import json
 import os
@@ -150,6 +153,14 @@ TESTS = [
      lambda r: stopped(r["sameOriginSandbox"]) and stopped(r["blob"])),
     ("retry-until-playing player doesn't spin (backoff)", "/s-retry-catch.html", [("wait", 3.0)],
      lambda r: r["calls"] < 40 and r["play"] <= 2),
+    ("carousel paused via its own pause button; player/other buttons untouched", "/t-carousel.html", [("wait", 1.0)],
+     lambda r: r["playing"] is False and r["label"] == "Play" and r["vtClicks"] == 0 and r["otherClicks"] == 0
+     and r["stopbyClicks"] == 0 and r["submitted"] == 0),
+    ("visitor can resume a paused carousel", "/t-carousel.html", [("wait", 1.0), ("click", 50, 165), ("wait", 2.5)],
+     lambda r: r["playing"] is True and r["label"] == "Pause"),
+    ("carousel: unlabeled class-named toggle; library autoplay stopped only without a button", "/t-carousel2.html", [("wait", 6.0)],
+     lambda r: r["latePlaying"] is False and r["deadClicks"] == 3 and r["lib5Running"] is False and r["togPlaying"] is False and r["libRunning"] is False and r["lib2Calls"] == 0 and r["p2Clicks"] == 1
+     and r["lib3Calls"] == 0 and r["marks"] == 0 and r["tog2Playing"] is False and r["tog2Clicks"] == 2 and r["p4Clicks"] == 3 and r["lib4Calls"] == 1),
     ("natives look native", "/t-tostring.html", [],
      lambda r: "[native code]" in r["play"] and "[native code]" in r["fts"] and "[native code]" in r["setter"] and "[native code]" in r["sa"] and r["name"] == "play"),
 ]
@@ -160,6 +171,8 @@ WL_TESTS = [
     ("WL: cross-origin child of whitelisted site plays", "/t-xorigin.html", [("wait", 1.0)], lambda r: r["child"] and r["child"]["paused"] is False),
     ("WL: closed shadow DOM plays", "/t-shadow.html", [], lambda r: playing(r["v1"]) and playing(r["v2"])),
     ("WL: about:blank + document.open frames play", "/t-blank.html", [], lambda r: playing(r["v"]) and playing(r["iv"]) and playing(r["v3"])),
+    ("WL: carousel keeps rotating", "/t-carousel.html", [("wait", 1.0)], lambda r: r["playing"] is True),
+    ("WL: library carousel keeps rotating", "/t-carousel2.html", [("wait", 1.5)], lambda r: r["togPlaying"] is True and r["libRunning"] is True),
     ("WL: same-origin real-URL iframe plays", "/t-sameorigin.html", [("wait", 1.0)], lambda r: playing(r["v"])),
 ]
 

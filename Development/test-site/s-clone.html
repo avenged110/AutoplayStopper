@@ -1,4 +1,8 @@
-<!doctype html><script src=common.js></script><body><div id=box></div><script>
+<!doctype html>
+<!-- s-clone.html
+     Copyright © 2026 avenged110.
+     SPDX-License-Identifier: GPL-3.0-only -->
+<script src=common.js></script><body><div id=box></div><script>
 // Framework-style rendering: clone a template (15 elements) 20,000 times, as lit/Solid do per row.
 const t = document.createElement('template');
 t.innerHTML = '<div class=row><span class=a>x</span><span class=b>y</span><div><a href=#>l</a><b>b</b><i>i</i></div><ul><li>1</li><li>2</li><li>3</li></ul><p><em>e</em><strong>s</strong></p></div>';

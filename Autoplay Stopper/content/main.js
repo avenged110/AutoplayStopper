@@ -1,3 +1,6 @@
+// main.js
+// Copyright © 2026 avenged110.
+// SPDX-License-Identifier: GPL-3.0-only
 /*
  * Autoplay Stopper — page-world engine.
  *
@@ -255,6 +258,8 @@
     if (!msg || typeof msg !== "object") return;
     if (msg.type === "config") {
       setMode(msg.mode === "allow" ? "allow" : "block");
+    } else if (msg.type === "carousel") {
+      stopCarousel(msg.id);
     } else if (msg.type === "input") {
       // A click relayed from an ancestor frame (already translated into our coordinates),
       // or the context-menu "Play Media" command.
@@ -265,6 +270,52 @@
         lastInput = { win: W, pageX: x, pageY: y, time: t };
       }
     }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Carousels without a pause button
+  // ---------------------------------------------------------------------------------------------
+  // The isolated script finds carousels that have no pause/play control of their own and marks each
+  // with a one-off attribute; this stops its autoplay through the library's own public API, which only
+  // page-world code can reach. Nothing else is touched: no timers, no styles, no library internals.
+  // If the instance isn't there, isn't autoplaying, or anything throws, the carousel is left as it is.
+  function stopLibraryAutoplay(el) {
+    const sw = el.swiper; // Swiper
+    if (sw && typeof sw === "object") {
+      const ap = sw.autoplay;
+      if (ap && ap.running === true && typeof ap.stop === "function") {
+        ap.stop();
+        return true;
+      }
+      return false;
+    }
+    const sk = el.slick; // Slick
+    if (sk && typeof sk === "object" && sk.options && sk.options.autoplay && !sk.paused && typeof sk.slickPause === "function") {
+      sk.slickPause();
+      return true;
+    }
+    const F = W.Flickity; // Flickity
+    if (typeof F === "function" && typeof F.data === "function") {
+      const inst = F.data(el);
+      if (inst && inst.player && inst.player.state === "playing" && typeof inst.stopPlayer === "function") {
+        inst.stopPlayer();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function stopCarousel(id) {
+    if (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9]+$/.test(id)) return;
+    let stopped = false;
+    try {
+      const el = call(nDocQSA, document, '[data-aps-carousel="' + id + '"]')[0];
+      if (el) {
+        call(nRemoveAttribute, el, "data-aps-carousel");
+        if (mode === "block") stopped = stopLibraryAutoplay(el);
+      }
+    } catch (e) {}
+    postToIsolated({ type: "carouselStopped", id, stopped });
   }
 
   function onIsolatedHello(e) {

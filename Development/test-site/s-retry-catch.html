@@ -1,4 +1,8 @@
-<!doctype html><script src=common.js></script><body><script>
+<!doctype html>
+<!-- s-retry-catch.html
+     Copyright © 2026 avenged110.
+     SPDX-License-Identifier: GPL-3.0-only -->
+<script src=common.js></script><body><script>
 // Player that retries immediately on rejection and on resolve-but-still-paused (stall watchdog).
 window.N = {calls: 0, play: 0};
 const v = document.createElement('video'); v.src = 'tone.wav'; v.muted = true; v.loop = true; document.body.appendChild(v);

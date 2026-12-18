@@ -1,3 +1,6 @@
+// import.js
+// Copyright © 2026 avenged110.
+// SPDX-License-Identifier: GPL-3.0-only
 /* Autoplay Stopper — whitelist import window.
  * On macOS the toolbar popover closes as soon as a file dialog opens, so (like TabBackup) the picker
  * lives in its own small window. */

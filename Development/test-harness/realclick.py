@@ -1,3 +1,6 @@
+# realclick.py
+# Copyright © 2026 avenged110.
+# SPDX-License-Identifier: GPL-3.0-only
 """Load a real site with the extension, screenshot, click the main video (or a selector), screenshot again."""
 import base64
 import json

@@ -1,3 +1,6 @@
+# read_leveldb_log.py
+# Copyright © 2026 avenged110.
+# SPDX-License-Identifier: GPL-3.0-only
 import sys, struct
 data = open(sys.argv[1], 'rb').read()
 BLOCK = 32768

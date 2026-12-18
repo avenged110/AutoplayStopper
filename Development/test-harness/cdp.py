@@ -1,3 +1,6 @@
+# cdp.py
+# Copyright © 2026 avenged110.
+# SPDX-License-Identifier: GPL-3.0-only
 """Minimal Chrome DevTools Protocol client (stdlib only)."""
 import base64
 import json

@@ -1,3 +1,6 @@
+// sites.js
+// Copyright © 2026 avenged110.
+// SPDX-License-Identifier: GPL-3.0-only
 /*
  * Autoplay Stopper — shared site helpers.
  * Loaded by the service worker (importScripts), the popup, and the isolated content script.

@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- t-carousel.html
+     Copyright © 2026 avenged110.
+     SPDX-License-Identifier: GPL-3.0-only -->
+<body style="margin:0">
+<div id=car role=region aria-roledescription=carousel aria-label="Featured offers" style="width:480px;height:200px;background:#ddd">
+  <div id=slide>1</div>
+  <button id=toggle aria-label="Pause" style="position:absolute;left:10px;top:150px;width:80px;height:30px">||</button>
+</div>
+<div id=player class="video-carousel" style="margin-top:20px">
+  <video id=v></video><button id=vtoggle aria-label="Pause">||</button>
+</div>
+<button id=other style="margin-top:20px">Pause notifications</button>
+<div class="promo-carousel"><button id=stopby>Stop by our store</button></div>
+<form class="hero-slider" onsubmit="submitted++;return false"><button id=formpause>Pause</button></form>
+<script>
+let playing = true, n = 1, vtClicks = 0, otherClicks = 0, stopbyClicks = 0, submitted = 0;
+const tick = () => { if (playing) slide.textContent = ++n; };
+// Rendered late, like a hydrated framework carousel.
+setInterval(tick, 300);
+toggle.addEventListener('click', () => { playing = !playing; toggle.setAttribute('aria-label', playing ? 'Pause' : 'Play'); });
+vtoggle.addEventListener('click', () => vtClicks++);
+other.addEventListener('click', () => otherClicks++);
+stopby.addEventListener('click', () => stopbyClicks++);
+window.check = () => ({ playing, label: toggle.getAttribute('aria-label'), vtClicks, otherClicks, stopbyClicks, submitted });
+</script></body>

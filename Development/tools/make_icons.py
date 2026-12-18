@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# make_icons.py
+# Copyright © 2026 avenged110.
+# SPDX-License-Identifier: GPL-3.0-only
 """Render the Autoplay Stopper icon (play symbol inside a red prohibition sign) to PNGs.
 
 Pure stdlib: analytic shapes + supersampling, written with zlib/struct.

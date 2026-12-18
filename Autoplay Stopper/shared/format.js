@@ -1,3 +1,6 @@
+// format.js
+// Copyright © 2026 avenged110.
+// SPDX-License-Identifier: GPL-3.0-only
 /*
  * Autoplay Stopper — whitelist export file format.
  * Shared by the exporter (background.js) and the importer (import/import.js). Requires shared/sites.js.

@@ -1,3 +1,6 @@
+// background.js
+// Copyright © 2026 avenged110.
+// SPDX-License-Identifier: GPL-3.0-only
 /*
  * Autoplay Stopper — service worker.
  *
