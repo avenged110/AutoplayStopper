@@ -10,7 +10,6 @@ A simple Chromium extension for (hopefully) automatically blocking autoplaying v
   - As a last resort, anything that still manages to start playing is paused immediately.
 - Stops auto-advancing carousels by selecting the "pause" button if there is one, otherwise falls back to common carousel libraries' native "stop" function.
 - Lets you play what you actually choose. Playback is allowed only right after a real click or key press on that specific player, the browser's built-in controls on it, a play button for it anywhere on the page, or the page's play shortcut (such as K on YouTube), so a page can't count a stray click or scroll elsewhere as permission. Once you start a video, it behaves normally, except that it can't roll into the next video on its own after it ends.
-  - Anything else is left untouched, so the extension never breaks a site's carousel.
 - Add specific sites as-needed to a permanent whitelist.
 - Disable autoplay temporarily on a given URL (until the browser is restarted).
 
