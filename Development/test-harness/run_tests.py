@@ -76,7 +76,18 @@ def ext_sw(s):
     for _ in range(50):
         for t in s.targets():
             if t["type"] == "service_worker" and t["url"].startswith("chrome-extension://"):
-                return t
+                # The target shows up a moment before the extension APIs exist in it.
+                sid = s.attach(t["targetId"])
+                s.ws.sock.settimeout(2)  # a worker that is still starting may not answer at all
+                try:
+                    ready = s.evaluate(sid, "typeof chrome !== 'undefined' && !!(chrome.storage && chrome.tabs)")
+                except (OSError, RuntimeError):
+                    ready = False
+                finally:
+                    s.ws.sock.settimeout(30)
+                s.call("Target.detachFromTarget", {"sessionId": sid})
+                if ready:
+                    return t
         time.sleep(0.2)
     return None
 

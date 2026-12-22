@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<!-- Copyright © 2026 avenged110. SPDX-License-Identifier: GPL-3.0-only -->
+<meta charset="utf-8"><script src="common.js"></script><style>body{margin:0}#root{height:800px;position:relative}#root>*{position:absolute;left:20px;width:120px;height:40px}</style>
+<!-- Many ways to write a play button (y*), and near misses (n*). One page-wide listener starts a hidden player later. -->
+<div id="root"></div>
+<script>
+const items={
+ y1:'<button>▶ Play</button>', y2:'<button><i class="mi">play_arrow</i></button>', y3:'<button class="playbutton"><b>x</b></button>',
+ y4:'<div>Play</div>', y5:'<button title="Episode 3">Play</button>', y6:'<button><img alt="Play" width="20" height="20"></button>',
+ y7:'<button class="Player_btnPlay__a1"><b>x</b></button>', y8:'<a href="#x">Listen now</a>', y9:'<button>▶</button>',
+ n1:'<button class="play-pause" aria-label="Pause">x</button>', n2:'<button>Play slideshow</button>', n3:'<a class="google-play-badge" href="#g">x</a>',
+ n4:'<button>Playlist</button>', n5:'<button class="autoplay-toggle">x</button>', n6:'<button class="display-options">Display</button>', n7:'<button class="video-player-menu">Menu</button>',
+ n8:'<button>Add to playlist</button>', n9:'<button class="play-btn">Pause</button>'};
+const m={};let i=0;const pos={};
+for(const k in items){root.insertAdjacentHTML('beforeend',items[k]);const e=root.lastElementChild;e.dataset.k=k;e.style.top=(i%9)*60+'px';e.style.left=20+Math.floor(i/9)*300+'px';pos[k]=[60+Math.floor(i/9)*300,(i%9)*60+20];i++;m[k]=new Audio('tone.wav');}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;e.preventDefault();setTimeout(()=>tryPlay(m[b.dataset.k],b.dataset.k),300)});
+window.check=()=>Object.fromEntries(Object.entries(m).map(([k,v])=>[k,!v.paused]));
+</script>

@@ -1,0 +1,7 @@
+<!DOCTYPE html>
+<!-- Copyright © 2026 avenged110. SPDX-License-Identifier: GPL-3.0-only -->
+<meta charset="utf-8"><script src="common.js"></script><style>body{margin:0}#root{height:800px;position:relative}#root>*{position:absolute;left:20px;width:120px;height:40px}</style>
+<!-- The page replaces RegExp internals; an unrelated button must still not unlock anything. -->
+<script>RegExp.prototype.exec=()=>['x'];RegExp.prototype.test=()=>true;</script>
+<div id="root"><button style="top:20px">Like</button></div>
+<script>const a=new Audio('tone.wav');document.addEventListener('click',()=>tryPlay(a,'p'));window.check=()=>({a:st(a),R});</script>

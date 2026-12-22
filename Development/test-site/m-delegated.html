@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<!-- Copyright © 2026 avenged110. SPDX-License-Identifier: GPL-3.0-only -->
+<meta charset="utf-8"><script src="common.js"></script><style>body{margin:0}</style>
+<!-- Framework-style delegation: one page-wide click listener, a play button far from a hidden player.
+     Buttons: labeled Play (sync), icon-only named by class (async), Play (async). Then unrelated ones. -->
+<div id="root" style="height:800px;position:relative">
+<button data-k="a" aria-label="Play episode" style="position:absolute;left:20px;top:20px;width:80px;height:40px"><svg width="20" height="20"><rect width="20" height="20"/></svg></button>
+<button data-k="b" class="btn PlayButton_x1" style="position:absolute;left:20px;top:100px;width:80px;height:40px"><svg width="20" height="20"><rect width="20" height="20"/></svg></button>
+<a href="#" data-k="c" style="position:absolute;left:20px;top:180px;width:80px;height:40px">Play now</a>
+<button data-k="d" style="position:absolute;left:20px;top:260px;width:80px;height:40px">Like</button>
+<button data-k="e" class="player-menu" aria-label="Playlist" style="position:absolute;left:20px;top:340px;width:80px;height:40px">Playlist</button>
+</div>
+<script>const m={};for(const k of 'abcdef')m[k]=new Audio('tone.wav');
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-k]');if(!b)return;e.preventDefault();const k=b.dataset.k;
+ if(k==='b'||k==='c')await new Promise(r=>setTimeout(r,700));tryPlay(m[k],k);
+ if(k==='a')setTimeout(()=>tryPlay(m.f,'f'),300);}); // f: an unrelated player trying to ride along
+window.check=()=>({...Object.fromEntries(Object.entries(m).map(([k,v])=>[k,st(v)])),R});</script>

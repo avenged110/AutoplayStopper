@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<!-- Copyright © 2026 avenged110. SPDX-License-Identifier: GPL-3.0-only -->
+<meta charset="utf-8"><script src="common.js"></script><style>body{margin:0}#root{height:800px;position:relative}#root>*{position:absolute;left:20px;width:120px;height:40px}</style>
+<!-- Closed shadow roots, declarative (top) and scripted (bottom). The top player has its bar below the video;
+     the bottom one's Play button is far from its player. -->
+<div id="c" style="width:800px"><template shadowrootmode="closed"><video id="v" onloadedmetadata="window.cv=this" src="tone.wav" style="display:block;width:800px;height:450px;background:#223"></video><button style="display:block;width:100px;height:50px" onclick="tryPlay(this.getRootNode().getElementById('v'),'c')">Go</button></template></div>
+<div id="s" style="height:300px"></div>
+<script>const sr=s.attachShadow({mode:'closed'});sr.innerHTML='<button style="width:100px;height:40px"><i class="fa-play">x</i></button>';const a=new Audio('tone.wav');
+sr.addEventListener('click',()=>setTimeout(()=>tryPlay(a,'s'),300));
+window.check=()=>({c:st(window.cv),s:st(a),R});</script>

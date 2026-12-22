@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<!-- Copyright © 2026 avenged110. SPDX-License-Identifier: GPL-3.0-only -->
+<meta charset="utf-8"><script src="common.js"></script><style>body{margin:0}</style>
+<!-- Native controls inside a closed declarative shadow root (top) and an open one (bottom). -->
+<div id="c" style="height:320px"><template shadowrootmode="closed"><video onplay="cv=this" onpause="cv=this" src="clip.webm" controls style="display:block;width:600px;height:320px;background:#223"></video></template></div>
+<div id="o"></div>
+<script>var cv=null;const sr=o.attachShadow({mode:'open'});sr.innerHTML='<video src="clip.webm" controls style="display:block;width:600px;height:320px;background:#322"></video>';
+window.check=()=>({c:st(cv),o:st(sr.firstChild)});</script>

@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<!-- Copyright © 2026 avenged110. SPDX-License-Identifier: GPL-3.0-only -->
+<meta charset="utf-8"><script src="common.js"></script><style>body{margin:0}#root{height:800px;position:relative}#root>*{position:absolute;left:20px;width:120px;height:40px}</style>
+<!-- Play presses: started on mousedown (a); SPA navigation from a "Watch" link (b), from a "Play" link (c);
+     a player that keeps retrying mustn't steal the press meant for a slower one (d, thief). -->
+<div id="root">
+<button data-k="a" style="top:20px">Play</button><a data-k="b" href="/watch" style="top:80px">Watch</a>
+<a data-k="c" href="/title/1" style="top:140px">Play</a><button data-k="d" style="top:200px">Play</button></div>
+<script>const m={};for(const k of 'abcd')m[k]=new Audio('tone.wav');const thief=new Audio('tone.wav');
+const q=new URLSearchParams(location.search);
+if(q.has('thief'))setInterval(()=>thief.play().catch(()=>{}),250);
+const on=(t,ks,ms)=>document.addEventListener(t,async e=>{const k=e.target.dataset&&e.target.dataset.k;if(!ks.includes(k||'-'))return;
+ if(t==='click'){e.preventDefault();if('bc'.includes(k))history.pushState(0,'',e.target.href);}
+ if(ms)await new Promise(r=>setTimeout(r,ms));tryPlay(m[k],k)});
+on('mousedown','a',0);on('click','bcd',700);
+window.check=()=>({...Object.fromEntries(Object.entries(m).map(([k,v])=>[k,st(v)])),thief:st(thief),R});</script>

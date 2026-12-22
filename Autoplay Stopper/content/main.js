@@ -19,7 +19,12 @@
  *     a control-sized element such as a button), never a page-wide "first interaction" listener;
  *   - a promise continuation right after such an input (ended before the next rendering step, so
  *     scroll- or layout-driven autoplay never qualifies); or
- *   - a trusted click within the last 5 seconds that landed on the player itself.
+ *   - a trusted click within the last 5 seconds that landed on the player itself;
+ *   - a press of a control that says "play" (label, or name of an icon button), wherever it sits, for one player;
+ *   - a page-wide player shortcut (K, media keys, or Space if the page handles it) for a video in view; or
+ *   - the browser's own controls. Chromium hides clicks on those buttons from pages and extensions, so
+ *     they are recognized by their effect: playback that started without any page call, on a player with
+ *     native controls that is hovered or focused, while the frame has a fresh user activation.
  * Once the user starts an element, it is released and behaves natively - except a <video> that ends and
  * later tries to start itself again ("autoplay next"), which needs a new gesture.
  *
@@ -51,7 +56,9 @@
   const JSONStringify = JSON.stringify;
   const JSONParse = JSON.parse;
   const StringRef = String;
+  const reExec = RegExp.prototype.exec; // (test() would call whatever exec the page has installed)
   const toLowerCase = StringRef.prototype.toLowerCase;
+  const strSplit = StringRef.prototype.split;
   const PromiseThen = Promise.prototype.then;
   const setTimeoutN = W.setTimeout;
   const MO = W.MutationObserver;
@@ -79,6 +86,8 @@
   const nGetBCR = Ep.getBoundingClientRect;
   const nAttachShadow = Ep.attachShadow;
   const nQSA = Ep.querySelectorAll;
+  const nMatches = Ep.matches;
+  const nGetAttribute = Ep.getAttribute;
   const nDocQSA = W.Document.prototype.querySelectorAll;
   const nDocOpen = W.Document.prototype.open;
   const nImportNode = W.Document.prototype.importNode;
@@ -97,7 +106,10 @@
   const gIsConnected = getter(Np, "isConnected");
   const gFirstElementChild = getter(Ep, "firstElementChild") || getter(W.DocumentFragment.prototype, "firstElementChild");
   const gLocalName = getter(Ep, "localName");
+  const gTextContent = getter(Np, "textContent");
   const gHost = getter(W.ShadowRoot.prototype, "host");
+  const gShadowMode = getter(W.ShadowRoot.prototype, "mode");
+  const nGetRootNode = Np.getRootNode;
   const gShadowRoot = getter(Ep, "shadowRoot");
   const gDefaultView = getter(W.Document.prototype, "defaultView");
   const gClientLeft = getter(Ep, "clientLeft");
@@ -110,6 +122,10 @@
   const dPreload = getOwnPropertyDescriptor(HMEp, "preload");
   const dMuted = getOwnPropertyDescriptor(HMEp, "muted");
   const gPaused = getter(HMEp, "paused");
+  const gControls = getter(HMEp, "controls");
+  const gNavigator = getter(W, "navigator");
+  const gUserActivation = getter(W.Navigator.prototype, "userActivation");
+  const gActivationIsActive = W.UserActivation && getter(W.UserActivation.prototype, "isActive");
   const gReadyState = getter(HMEp, "readyState");
 
   const MEp = W.MouseEvent.prototype;
@@ -121,6 +137,7 @@
   const gTarget = getter(W.Event.prototype, "target");
   const gDetail = getter(W.UIEvent.prototype, "detail");
   const gType = getter(W.Event.prototype, "type");
+  const gDefaultPrevented = getter(W.Event.prototype, "defaultPrevented");
   const gCurrentTarget = getter(W.Event.prototype, "currentTarget");
   const gWindowEvent = getter(W, "event") || (() => undefined);
   const rafN = W.requestAnimationFrame;
@@ -151,6 +168,8 @@
   const MAX_BACKOFF_MS = 4000; // later resolutions are spaced out so retry-until-playing loops can't spin
 
   let lastInput = null; // { win, pageX, pageY, time }
+  let lastKeydown = null; // the last trusted keydown event
+  let playPress = null; // the last press of a "play" control: { origin, time, url, el: the one player it started }
 
   const media = new WeakMapRef(); // element -> per-element state
   const governedWindows = new WeakSetRef();
@@ -180,6 +199,8 @@
         backoff: null,
         pausedByUs: false,
         listening: false,
+        lastAttempt: 0,
+        freshLoad: false, // a load began and nothing has played since: the autoplay attribute may still act
         touchedWhilePending: false,
       };
       call(wmSet, media, el, st);
@@ -495,12 +516,18 @@
       if (call(gNodeType, call(gTarget, e)) === 9) win = call(gDefaultView, call(gTarget, e)) || win;
     } catch (err) {}
     const origin = originOf(e);
+    if (type === "mousedown" || type === "click" || (type === "keydown" && (key === "Enter" || key === " "))) {
+      notePlayPress(origin, now);
+    }
 
     if (isKey) {
+      if (type === "keydown") lastKeydown = e;
       setGesture(origin, now);
       // Enter/Space on a focused control: record the control's center as the "click" position. Never for
-      // page-level targets (Space on the page just scrolls it).
-      if (type === "keydown" && (key === "Enter" || key === " ") && !isPageLevel(origin)) recordAt(win, origin, now);
+      // page-level targets (Space on the page just scrolls it); a focused player counts whatever its size.
+      if (type === "keydown" && (key === "Enter" || key === " ") && (isMedia(origin) || !isPageLevel(origin))) {
+        recordAt(win, origin, now);
+      }
       return;
     }
 
@@ -572,6 +599,155 @@
     } catch (e) {
       return null;
     }
+  }
+
+  // Labels: "Play", "▶ Play episode", "Resume", "play_arrow" (icon fonts), or just "▶"; but not "Playlist",
+  // "Play Store", "Playoffs", "Play slideshow".
+  const PLAY_LABEL = /^[^a-z0-9]*(play|replay|resume)(?![a-z0-9]|-?offs?\b|\s+((the|all)\s+)?(store|list|later|slide|carousel|animation|rotation|games?\b))|^\s*[▶►⏵⏯]\uFE0F?\s*$/i;
+  // "Watch now", "Listen": also the names of site sections, so these don't outlive a change of page.
+  const WATCH_LABEL = /^[^a-z0-9]*(listen|watch)(?![a-z0-9]|\s*(later|list|history))/i;
+  const PAUSE_LABEL = /^[^a-z0-9]*(pause|stop)(?![a-z0-9])/i;
+  // Names in a class, id or test id: "play-btn", "PlayButton_x1", "btnPlay", "fa-play", "playbutton"; but not
+  // "player", "playlist", "display", "autoplay", "google-play".
+  const PLAY_NAME = /(^|[\s_-]|[a-z0-9](?=P))(?<!(auto|google)[\s_-]?)([Pp]lay|[Rr]eplay|PLAY)(btn|button|icon|pause)?(?![a-z]|[\s_-]?([Ll]ist|[Ss]tore|[Gg]round|[Ss]lide|[Cc]arousel))/;
+  const PRESSABLE = 'button,a,summary,[role="button"],[role="link"],[role="menuitem"],input[type="button"],input[type="image"]';
+
+  function matchesRe(re, s) {
+    return call(reExec, re, s) !== null;
+  }
+
+  function namedPlay(node) {
+    for (const attr of ["class", "id", "data-testid", "data-icon"]) {
+      const name = call(nGetAttribute, node, attr);
+      if (name && matchesRe(PLAY_NAME, name)) return true;
+    }
+    return false;
+  }
+
+  /** Whether `origin` is (inside) a control that says it plays something: "play", "watch", or "". */
+  function playControlKind(origin) {
+    let n = origin;
+    try {
+      if (n && call(gNodeType, n) !== 1) n = parentOf(n);
+      for (let i = 0; i < 6 && n; i++, n = parentOf(n)) {
+        if (isMedia(n) || isPageLevel(n)) return "";
+        const pressable = call(nMatches, n, PRESSABLE);
+        const labels = [];
+        for (const attr of ["aria-label", "title", "alt", "value"]) {
+          const v = call(nGetAttribute, n, attr);
+          if (v) labels[labels.length] = v;
+        }
+        // Outside real buttons and links, only a short text is a label ("Play", not a paragraph).
+        const text = call(gTextContent, n) || "";
+        if (text && text.length < (pressable ? 200 : 25)) labels[labels.length] = text;
+        let kind = "";
+        for (let j = 0; j < labels.length; j++) {
+          if (matchesRe(PAUSE_LABEL, labels[j])) return ""; // a toggle that pauses now, whatever its class says
+          if (matchesRe(PLAY_LABEL, labels[j])) kind = "play";
+          else if (!kind && matchesRe(WATCH_LABEL, labels[j])) kind = "watch";
+        }
+        if (kind) return kind;
+        // A class names the control only if its own label doesn't say it is about a slideshow etc.
+        const saysOther = labels.length > 0 && matchesRe(/^[^a-z0-9]*play/i, labels[0]);
+        if (!saysOther && namedPlay(n)) return "play";
+        if (pressable) {
+          // Pressed beside its icon (or by keyboard): <button><i class="fa-play"></i></button>
+          if (labels.length === 0) {
+            const inner = call(nQSA, n, "*");
+            for (let j = 0; j < inner.length && j < 12; j++) {
+              if (namedPlay(inner[j]) || matchesRe(PLAY_LABEL, call(nGetAttribute, inner[j], "alt") || "")) return "play";
+            }
+          }
+          return ""; // the whole control was checked; what surrounds it isn't its name
+        }
+      }
+    } catch (e) {}
+    return "";
+  }
+
+  function pageUrl() {
+    return call(strSplit, W.location.href, "#")[0];
+  }
+
+  function notePlayPress(origin, now) {
+    // mousedown/keydown and the click that follows are one press, not two.
+    if (playPress && playPress.origin === origin && now - playPress.time < 1000) return;
+    const kind = playControlKind(origin);
+    if (!kind) return;
+    const press = { origin, time: now, url: kind === "watch" ? pageUrl() : "", el: null };
+    playPress = press;
+    call(setTimeoutN, W, () => {
+      if (playPress === press) playPress = null; // expired: don't keep the elements alive
+    }, POSITION_WINDOW_MS);
+  }
+
+  /** Did the user press a "play" control elsewhere on the page to start `el`? It may have to load something
+   *  first, and starts one player: the first that asks. */
+  function playPressAllows(el, now, handling) {
+    const p = playPress;
+    if (!p || now - p.time >= POSITION_WINDOW_MS) return false;
+    if (p.el) return p.el === el;
+    if (p.url && p.url !== pageUrl()) return false; // "Watch" led to another page of the app
+    // A player that was already retrying on its own when the press came isn't the one it was meant for.
+    const st = call(wmGet, media, el);
+    if (!handling && st && st.attempts >= 3 && p.time - st.lastAttempt < POSITION_WINDOW_MS) return false;
+    return true;
+  }
+
+  /** Page-wide player shortcuts: K or a media key, or Space when the page has claimed it (it doesn't scroll). */
+  function shortcutAllows(ev, el) {
+    const type = call(gType, ev);
+    if ((type !== "keydown" && type !== "keyup") || ev.ctrlKey || ev.metaKey || ev.altKey) return false;
+    const key = keyOf(ev);
+    const isSpace = key === " ";
+    // Some players act when the key is released: what counts is whether the page claimed the press.
+    const down = type === "keydown" ? ev : lastKeydown;
+    if (!down || keyOf(down) !== key) return false;
+    if (isSpace ? !call(gDefaultPrevented, down) : key !== "k" && key !== "K" && key !== "MediaPlayPause" && key !== "MediaPlay") {
+      return false;
+    }
+    const origin = originOf(ev);
+    if (!origin || (call(gNodeType, origin) === 1 && (origin.isContentEditable || call(nMatches, origin, "input,textarea,select")))) {
+      return false;
+    }
+    if (isSpace && !isPageLevel(origin)) return false; // Space on some other focused control
+    // The main player: a sizable video with its center on screen, or the center of the player box around it
+    // (YouTube parks a video that hasn't started just outside its player).
+    if (call(gLocalName, el) !== "video") return false;
+    const win = viewOf(el) || W;
+    let area = 0;
+    for (let i = 0, n = el; i < 5 && n; i++, n = parentOf(n)) {
+      const r = call(nGetBCR, n);
+      const a = r.width * r.height;
+      if (i === 0) area = a;
+      if (area < 60000 || a > area * 2.5) return false;
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      if (a >= area * 0.5 && x > 0 && y > 0 && x < win.innerWidth && y < win.innerHeight) return true;
+    }
+    return false;
+  }
+
+  /** True when the user is operating the browser's own controls on `el`. */
+  function usingNativeControls(el) {
+    try {
+      const nav = call(gNavigator, realmOf(el));
+      if (!call(gActivationIsActive, call(gUserActivation, nav))) return false;
+      if (!call(gControls, el) && !call(nMatches, el, ":fullscreen")) return false;
+      // Tag-qualified: in quirks mode a bare :hover only matches links. :focus-within also covers focus on
+      // the hidden buttons inside the player.
+      return call(nMatches, el, "video:hover,audio:hover,:focus-within");
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /** True when playback of `el` (already under way) was started from the browser's own controls, rather than
+   *  by an autoplay attribute acting on newly loaded media. */
+  function startedByNativeControls(el) {
+    const st = call(wmGet, media, el);
+    if (st && st.freshLoad && call(nHasAttribute, el, "autoplay")) return false;
+    return usingNativeControls(el);
   }
 
   /** Map a point/rect from `win`'s viewport into the viewport of the outermost same-origin governed window. */
@@ -727,6 +903,13 @@
   }
 
   function gestureAllows(el) {
+    const allowed = inputAllows(el);
+    // A "play" press is spent on the first player it starts, whichever rule let that one through.
+    if (allowed && playPress && !playPress.el) playPress.el = el;
+    return allowed;
+  }
+
+  function inputAllows(el) {
     const now = DateNow();
     // 1. play() is being called by a handler of a trusted click/key press that's aimed at this player,
     //    or by a handler attached to a control-sized element (a button, link, or thumbnail) - never by a
@@ -739,10 +922,15 @@
         ct = call(gCurrentTarget, ev);
       } catch (e) {}
       if (ct && !isPageLevel(ct)) return true;
+      try {
+        if (shortcutAllows(ev, el)) return true;
+      } catch (e) {}
     }
     // 2. Right after such an input (promise continuations), if it was aimed at this player.
     if (gesture && now < gesture.until && nearMedia(gesture.origin, el)) return true;
-    // 3. The user clicked on the player itself within the last few seconds.
+    // 3. The user pressed a "play" control somewhere else on the page.
+    if (playPressAllows(el, now, !!(ev || gesture))) return true;
+    // 4. The user clicked on the player itself within the last few seconds.
     if (!lastInput || now - lastInput.time > POSITION_WINDOW_MS || now < lastInput.time - 1000) return false;
     try {
       return clickLandedOn(el, lastInput);
@@ -850,6 +1038,13 @@
     if (st.released) return;
     st.released = true;
     st.pausedByUs = false;
+    try {
+      // The isolated script guards closed shadow roots on its own; tell it the user started this one.
+      const root = call(nGetRootNode, el);
+      if (token && call(gNodeType, root) === 11 && call(gHost, root) && call(gShadowMode, root) === "closed") {
+        call(dispatchEv, el, new CustomEventRef("aps:" + token + ":r"));
+      }
+    } catch (e) {}
     if (st.backoff) settleBackoff(st, st.backoff);
     if (st.requestedPreload !== null) {
       try {
@@ -872,6 +1067,7 @@
   function blockPlay(el, st) {
     noteBlocked(el, st);
     st.attempts++;
+    st.lastAttempt = DateNow();
     if (st.attempts === 1) {
       limitPreload(el, st);
       scheduleSimPlay(el, st);
@@ -937,6 +1133,23 @@
     if (st && st.released) st.endedAt = DateNow();
   }
 
+  function onLoadStart(e) {
+    if (gIsTrusted(e)) stateOf(call(gTarget, e)).freshLoad = true;
+  }
+
+  function onPlaying(e) {
+    if (gIsTrusted(e)) stateOf(call(gTarget, e)).freshLoad = false;
+  }
+
+  /** The user muted a blocked player themselves: keep it muted when they start it (see release). */
+  function onVolumeChange(e) {
+    if (!gIsTrusted(e) || mode === "allow") return;
+    const el = call(gTarget, e);
+    const st = stateOf(el);
+    if (st.released || st.mutedAtBlock !== false || !call(dMuted.get, el)) return;
+    if (usingNativeControls(el) || inputAllows(el)) st.mutedAtBlock = true;
+  }
+
   function decidePlay(el, st, allowed) {
     if (isReleased(st) || allowed) {
       st.endedAt = 0;
@@ -952,6 +1165,9 @@
     try {
       call(addEL, el, "play", onPlayEvent, true);
       call(addEL, el, "ended", onEnded, true);
+      call(addEL, el, "loadstart", onLoadStart, true);
+      call(addEL, el, "playing", onPlaying, true);
+      call(addEL, el, "volumechange", onVolumeChange, true);
     } catch (e) {}
   }
 
@@ -1128,7 +1344,7 @@
     const st = stateOf(el);
     ensureListening(el, st);
     if (isReleased(st) || isPaused(el)) return;
-    if (mode === "block" && gestureAllows(el)) {
+    if (mode === "block" && (startedByNativeControls(el) || gestureAllows(el))) {
       release(el, st);
       return;
     }
@@ -1139,6 +1355,9 @@
       st.attempts = 1;
       limitPreload(el, st);
     }
+    // Whatever autoplay the page had set has had its go; the next start is the user's.
+    st.freshLoad = false;
+    if (mode === "block" && call(nHasAttribute, el, "autoplay")) call(nRemoveAttribute, el, "autoplay");
     nativePause(el);
   }
 
@@ -1160,7 +1379,7 @@
       limitPreload(el, st);
     }
     st.seen = true;
-    if (!isPaused(el) && !st.released && !(mode === "block" && gestureAllows(el))) {
+    if (!isPaused(el) && !st.released && !(mode === "block" && (startedByNativeControls(el) || gestureAllows(el)))) {
       noteBlocked(el, st);
       st.pausedByUs = true;
       touchWhilePending(el, st);
@@ -1271,6 +1490,10 @@
       // Shadow roots: "play" doesn't cross the shadow boundary, so listen on the root itself.
       try {
         call(addEL, root, "play", onPlayEvent, true);
+        // In a closed root, the window only sees input on the host: note what was really pressed.
+        if (call(gShadowMode, root) === "closed") {
+          for (const type of ["mousedown", "keydown", "click"]) call(addEL, root, type, onClosedInput, { capture: true, passive: true });
+        }
       } catch (e) {}
     }
     scanRoot(root);
@@ -1291,6 +1514,14 @@
         n = walker.nextNode();
       }
     } catch (e) {}
+  }
+
+  function onClosedInput(e) {
+    if (mode === "allow" || !gIsTrusted(e) || !gesture) return; // (gesture: the window listener accepted it)
+    const origin = originOf(e);
+    const key = call(gType, e) === "keydown" ? keyOf(e) : "Enter";
+    gesture.origin = origin;
+    if (key === "Enter" || key === " ") notePlayPress(origin, DateNow());
   }
 
   const INPUT_EVENTS = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "touchend", "keydown", "keyup"];

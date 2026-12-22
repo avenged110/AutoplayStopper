@@ -11,6 +11,9 @@ The extension itself is in `../Autoplay Stopper` (load it via chrome://extension
 ## test-harness/ (Python 3 stdlib only; drives /Applications/Chromium.app over the DevTools Protocol)
 Run from `test-harness/`, passing absolute paths:
 - `run_tests.py <ext> <test-site>` — 37 blocking tests (including auto-advancing carousels) (add `--no-ext` for a baseline without the extension)
+- `manual_test.py <ext> <test-site>` — 39 tests that playback started by hand works (native controls by mouse,
+  keyboard and touch, embeds, shadow DOM, replay after the end, "Play" buttons far from the player) without
+  loosening the block (add `--no-ext` for a baseline)
 - `popup_test.py <ext> <test-site>` — 47 popover UI tests (needs `SHOTS=<dir>` for screenshots)
 - `audit_tests.py <ext> <test-site>` — 12 adversarial tests from the code audit (unlock-on-first-click
   listeners, keyboard/wheel scrolling, closed declarative shadow DOM, pristine-realm bypasses, data:/

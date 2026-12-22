@@ -1,0 +1,6 @@
+<!DOCTYPE html>
+<!-- Copyright © 2026 avenged110. SPDX-License-Identifier: GPL-3.0-only -->
+<meta charset="utf-8"><script src="common.js"></script><style>body{margin:0}</style>
+<!-- Native controls inside a cross-origin embed. -->
+<iframe src="http://site-b.test:8766/m-native-child.html" style="border:0;display:block;width:700px;height:400px"></iframe>
+<script>let child=null;addEventListener('message',e=>{if(e.data&&e.data.m)child=e.data.m});window.check=()=>({child});</script>

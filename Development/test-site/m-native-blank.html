@@ -1,0 +1,6 @@
+<!DOCTYPE html>
+<!-- Copyright © 2026 avenged110. SPDX-License-Identifier: GPL-3.0-only -->
+<meta charset="utf-8"><script src="common.js"></script><style>body{margin:0}#root{height:800px;position:relative}#root>*{position:absolute;left:20px;width:120px;height:40px}</style>
+<!-- Native controls inside a script-built about:blank frame. -->
+<iframe id="f" style="border:0;display:block;width:700px;height:400px"></iframe>
+<script>const d=f.contentDocument;d.open();d.write('<body style="margin:0"><video src="/clip.webm" controls style="display:block;width:700px;height:400px">');d.close();window.check=()=>({v:st(f.contentDocument.querySelector('video'))});</script>

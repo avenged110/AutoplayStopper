@@ -1,0 +1,7 @@
+<!DOCTYPE html>
+<!-- Copyright © 2026 avenged110. SPDX-License-Identifier: GPL-3.0-only -->
+<meta charset="utf-8"><script src="common.js"></script><style>body{margin:0}</style>
+<!-- Native replay, long after the video ended. -->
+<video id="v" src="clip-short.webm" controls style="display:block;width:900px;height:500px;background:#223"></video>
+<script>let plays=0,pauses=0,ended=0;v.addEventListener('playing',()=>plays++);v.addEventListener('ended',()=>ended++);
+window.check=()=>({plays,ended});</script>

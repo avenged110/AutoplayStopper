@@ -1,0 +1,7 @@
+<!DOCTYPE html>
+<!-- Copyright © 2026 avenged110. SPDX-License-Identifier: GPL-3.0-only -->
+<meta charset="utf-8"><script src="common.js"></script><style>body{margin:0}#root{height:800px;position:relative}#root>*{position:absolute;left:20px;width:120px;height:40px}</style>
+<!-- A video without controls, made fullscreen by the visitor: the browser shows its own controls there. -->
+<video id="v" src="clip.webm" style="display:block;width:600px;height:320px;background:#223"></video>
+<button id="b" style="display:block;width:200px;height:40px">Full screen</button>
+<script>b.onclick=()=>v.requestFullscreen();window.check=()=>({v:st(v),fs:!!document.fullscreenElement,h:innerHeight});</script>

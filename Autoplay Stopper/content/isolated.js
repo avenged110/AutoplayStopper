@@ -339,6 +339,7 @@
   // Media found there has its autoplay attribute removed and is paused if it plays without a click on it.
   const closedRoots = new WeakSet();
   const releasedClosed = new WeakSet();
+  const closedMedia = new WeakSet();
 
   function clickedOn(el) {
     if (!lastInput || Date.now() - lastInput.time > RELAY_WINDOW_MS) return false;
@@ -353,6 +354,12 @@
     return false;
   }
 
+  /** The browser's own controls hide their clicks from us; same test as the page-world engine's. */
+  function startedByNativeControls(m) {
+    const ua = navigator.userActivation;
+    return !!(ua && ua.isActive && (m.controls || m.matches(":fullscreen")) && m.matches("video:hover,audio:hover,:focus-within"));
+  }
+
   function guardClosedMedia(m) {
     if (lastMode !== "block" || releasedClosed.has(m)) return;
     if (m.hasAttribute("autoplay")) {
@@ -361,7 +368,7 @@
       addBlocked(1);
     }
     if (!m.paused) {
-      if (clickedOn(m)) return void releasedClosed.add(m);
+      if (startedByNativeControls(m) || clickedOn(m)) return void releasedClosed.add(m);
       HTMLMediaElement.prototype.pause.call(m);
     }
   }
@@ -408,7 +415,14 @@
   }
 
   function scanMedia(root) {
-    for (const m of root.querySelectorAll("video, audio")) guardClosedMedia(m);
+    for (const m of root.querySelectorAll("video, audio")) {
+      if (!closedMedia.has(m)) {
+        closedMedia.add(m);
+        // The page-world engine saw the visitor start this one (event name: a per-frame secret).
+        m.addEventListener("aps:" + token + ":r", () => releasedClosed.add(m));
+      }
+      guardClosedMedia(m);
+    }
   }
 
   let pendingScan = new Set();
